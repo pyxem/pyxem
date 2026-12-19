@@ -761,9 +761,14 @@ class Diffraction2D(CommonDiffraction, Signal2D):
             If True, s_shifts will be a lazy signal. If False, a non-lazy signal.
             By default, if the signal is (non-)lazy, the result will also be (non-)lazy.
         signal_slice : None or tuple
-            A tuple defining the (low_x,high_x, low_y, high_y) to slice the data before
+            A tuple defining the (low_x, high_x, low_y, high_y) to slice the data before
             finding the direct beam. Equivalent to
-            s.isig[low_x:high_x, low_y:high_y].get_direct_beam_position()+[low_x,low_y])
+            s.isig[low_x:high_x, low_y:high_y].get_direct_beam_position()+[low_x,low_y]).
+            Bounds can be integer pixel indices, floating-point calibrated axis values,
+            or HyperSpy relative slicing strings. For example,
+            ``("rel0.2", "rel0.8", "rel0.2", "rel0.8")`` selects the central portion
+            of both axes using the same semantics as ``s.isig["rel0.2":"rel0.8"]``.
+            Relative values must be in the range [0, 1].
         half_square_width : int
             Half the side length of square that captures the direct beam in all
             scans. Means that the centering algorithm is stable against
@@ -828,6 +833,13 @@ class Diffraction2D(CommonDiffraction, Signal2D):
         ...     method="blur", sigma=5, half_square_width=15, prefilter_sigma=2.0
         ... )
 
+        Using HyperSpy relative slicing to select the central portion of each axis
+
+        >>> s_shifts = s.get_direct_beam_position(
+        ...     method="blur", sigma=5,
+        ...     signal_slice=("rel0.2", "rel0.8", "rel0.2", "rel0.8")
+        ... )
+
         """
         for axis in self.axes_manager.signal_axes:
             if not axis.is_uniform:
@@ -860,6 +872,8 @@ class Diffraction2D(CommonDiffraction, Signal2D):
                     sig_axes,
                 )
             ]
+            # Use pixel indices for mask offsets and shift corrections below.
+            signal_slice = (low_x, high_x, low_y, high_y)
 
             signal = self.isig[low_x:high_x, low_y:high_y]
             if show_slice_on_plot:

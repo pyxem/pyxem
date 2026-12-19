@@ -28,9 +28,11 @@ Changed
 - Refactor :meth:`~pyxem.signals.Diffraction2D.center_direct_beam` and :meth:`~pyxem.signals.Diffraction2D.shift_diffraction` to use consistent signature and avoid code duplication and  (#1144)
 - Speed up documentation build by caching the gallery of examples and enable parallel build. (#1152)
 - Set axes offset after centering in :meth:`pyxem.signals.Diffraction2D.center_direct_beam`. (#1148)
+- Document HyperSpy relative slicing bounds, such as ``("rel0.2", "rel0.8", "rel0.2", "rel0.8")``, in the ``signal_slice`` argument of :meth:`pyxem.signals.Diffraction2D.get_direct_beam_position`, using the same semantics as ``s.isig["rel0.2":"rel0.8"]``.
 
 Fixed
 -----
+- Fix ``center_of_mass`` mask offsets in :meth:`pyxem.signals.Diffraction2D.get_direct_beam_position` when ``signal_slice`` uses relative or calibrated-axis bounds by converting the bounds to pixel indices before cropping.
 - Fix :meth:`~pyxem.signals.tensor_field.DisplacementGradientMap.get_strain_maps` when the reciprocal-space stretch has shear. The in-plane block is inverted before the real-space strain components are read, instead of taking an element-wise reciprocal of the diagonal and copying the reciprocal shear. See issue #1192.
 - Fix :func:`~pyxem.utils.ransac_ellipse_tools.determine_ellipse` packing ellipse parameters into a single ``params`` array when ``return_params=True``, so the return signature matches ``(center, affine, params, pos[, inlier])`` as expected by callers. (#1185)
 - Add explicit support for python 3.12 and 3.13 and update test matrix. (#1147)

@@ -633,6 +633,56 @@ class TestGetDirectBeamPosition:
         )
         assert s.axes_manager.navigation_shape == s_shift.axes_manager.navigation_shape
 
+    @pytest.mark.parametrize(
+        "method,kwargs",
+        [
+            ("cross_correlate", {"radius_start": 0, "radius_finish": 2}),
+            ("blur", {"sigma": 1, "subpixel": False}),
+            (
+                "interpolate",
+                {"sigma": 1, "upsample_factor": 2, "kind": "nearest"},
+            ),
+            ("center_of_mass", {"mask": (10, 13, 10)}),
+        ],
+    )
+    def test_rel_signal_slice_matches_integer_slice(self, method, kwargs):
+        expected = self.s.get_direct_beam_position(
+            method=method, signal_slice=(2, 17, 2, 22), **kwargs
+        )
+        result = self.s.get_direct_beam_position(
+            method=method,
+            signal_slice=("rel0.1", "rel0.9", "rel0.1", "rel0.9"),
+            **kwargs,
+        )
+        np.testing.assert_allclose(result.data, expected.data)
+
+    def test_rel_signal_slice_preserves_hyperspy_endpoint_semantics(self):
+        # HyperSpy maps rel1.0 to the final pixel index. Since the upper bound
+        # is exclusive, this is equivalent to slicing with stop=size - 1.
+        expected = self.s.get_direct_beam_position(
+            method="center_of_mass", signal_slice=(0, 19, 0, 25)
+        )
+        result = self.s.get_direct_beam_position(
+            method="center_of_mass",
+            signal_slice=("rel0.0", "rel1.0", "rel0.0", "rel1.0"),
+        )
+        np.testing.assert_allclose(result.data, expected.data)
+
+    @pytest.mark.parametrize(
+        "signal_slice",
+        [
+            ("rel", "rel0.9", "rel0.1", "rel0.9"),
+            ("rel-0.1", "rel0.9", "rel0.1", "rel0.9"),
+            ("rel0.1", "rel1.1", "rel0.1", "rel0.9"),
+            ("invalid", "rel0.9", "rel0.1", "rel0.9"),
+        ],
+    )
+    def test_invalid_rel_signal_slice(self, signal_slice):
+        with pytest.raises(ValueError):
+            self.s.get_direct_beam_position(
+                method="center_of_mass", signal_slice=signal_slice
+            )
+
     @pytest.mark.parametrize("lazy", [True, False])
     def test_prefilter(self, lazy):
         if lazy:
@@ -702,7 +752,10 @@ class TestGetDirectBeamPosition:
         s_shift.compute()
         assert s_shift.data.shape == shift_data_shape
 
-    @pytest.mark.parametrize("signal_slice", [(5, 8, 5, 8), None])
+    @pytest.mark.parametrize(
+        "signal_slice",
+        [(5, 8, 5, 8), None, ("rel0.0", "rel1.0", "rel0.0", "rel1.0")],
+    )
     def test_show_slice_on_plot(self, signal_slice):
         s = self.s
         s.plot()
