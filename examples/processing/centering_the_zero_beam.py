@@ -49,6 +49,25 @@ s_pacbed = s.sum()
 hs.plot.plot_images([s_pacbed, s_pacbed_centered], label=["Original", "Centered"])
 
 # %%
+# Cropping Edges Introduced by Alignment
+# --------------------------------------
+# Shifting the patterns can introduce edges that depend on padded pixels. Use
+# ``crop="square"`` to retain the largest centered square that is valid for all
+# navigation positions, or ``crop="rectangular"`` to crop the two axes
+# independently. Cropping changes the signal shape and therefore requires
+# ``inplace=False``.
+
+s_centered_square = s.center_direct_beam(
+    shifts=s_linear_plane, crop="square", inplace=False
+)
+s_pacbed_centered_square = s_centered_square.sum()
+
+hs.plot.plot_images(
+    [s_pacbed, s_pacbed_centered_square],
+    label=["Original", "Centered and cropped"],
+)
+
+# %%
 # Centering the Zero Beam with constant deflection magnitude
 # ----------------------------------------------------------
 # In the presence of electromagnetic fields in the entire sample area,

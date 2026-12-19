@@ -23,7 +23,124 @@ import numpy as np
 from numpy.testing import assert_allclose
 
 import hyperspy.api as hs
+from scipy import ndimage as ndi
 import pyxem.utils._beam_shift_tools as bst
+
+
+class TestCenteredCropGeometry:
+    def test_rectangular(self):
+        shifts = np.array([[[3.0, -2.0], [-1.0, 4.0]]])
+        geometry = bst._get_centered_crop_geometry(
+            shifts, (20, 16), "rectangular", order=1
+        )
+        assert geometry.start_xy == (3, 4)
+        assert geometry.shape_xy == (14, 8)
+        assert geometry.start_yx == (4, 3)
+        assert geometry.shape_yx == (8, 14)
+        assert geometry.stop_yx == (12, 17)
+
+    def test_square(self):
+        shifts = np.array([[[3.0, -2.0], [-1.0, 4.0]]])
+        geometry = bst._get_centered_crop_geometry(shifts, (20, 16), "square", order=1)
+        assert geometry.start_xy == (6, 4)
+        assert geometry.shape_xy == (8, 8)
+
+    def test_zero_shifts(self):
+        shifts = np.zeros((3, 2))
+        rectangular = bst._get_centered_crop_geometry(
+            shifts, (20, 16), "rectangular", order=1
+        )
+        assert rectangular.start_xy == (0, 0)
+        assert rectangular.shape_xy == (20, 16)
+
+        square = bst._get_centered_crop_geometry(shifts, (20, 16), "square", order=1)
+        assert square.start_xy == (2, 0)
+        assert square.shape_xy == (16, 16)
+
+    def test_square_with_different_axis_parity(self):
+        geometry = bst._get_centered_crop_geometry(
+            np.zeros((1, 2)), (21, 16), "square", order=1
+        )
+        assert geometry.start_xy == (2, 0)
+        assert geometry.shape_xy == (16, 16)
+        assert geometry.stop_yx == (16, 18)
+
+    @pytest.mark.parametrize("order", [0, 1])
+    def test_matches_scipy_validity_mask(self, order):
+        shifts_xy = np.array(
+            [
+                [0.0, 0.0],
+                [2.2, -1.7],
+                [-1.2, 0.5],
+                [0.5, -0.5],
+                [-2.2, 1.2],
+            ]
+        )
+        signal_shape_xy = (11, 10)
+        geometry = bst._get_centered_crop_geometry(
+            shifts_xy, signal_shape_xy, "rectangular", order=order
+        )
+
+        for axis, size in enumerate(signal_shape_xy):
+            valid_margins = []
+            for margin in range((size + 1) // 2):
+                if size - 2 * margin <= 0:
+                    continue
+                valid = True
+                for shift in shifts_xy[:, axis]:
+                    shifted = ndi.shift(
+                        np.ones(size), shift, order=order, mode="constant"
+                    )
+                    if not np.allclose(
+                        shifted[margin : size - margin], 1, rtol=0, atol=1e-12
+                    ):
+                        valid = False
+                        break
+                if valid:
+                    valid_margins.append(margin)
+
+            assert valid_margins
+            expected_margin = min(valid_margins)
+            assert geometry.start_xy[axis] == expected_margin
+            assert geometry.shape_xy[axis] == size - 2 * expected_margin
+
+    def test_invalid_inputs(self):
+        with pytest.raises(ValueError, match="square.*rectangular"):
+            bst._get_centered_crop_geometry(
+                np.zeros((1, 2)), (10, 10), "circle", order=1
+            )
+        with pytest.raises(NotImplementedError, match="orders 0 and 1"):
+            bst._get_centered_crop_geometry(
+                np.zeros((1, 2)), (10, 10), "square", order=3
+            )
+        with pytest.raises(ValueError, match="final shifts dimension"):
+            bst._get_centered_crop_geometry(
+                np.zeros((1, 3)), (10, 10), "square", order=1
+            )
+        with pytest.raises(ValueError, match="finite"):
+            bst._get_centered_crop_geometry(
+                np.array([[np.nan, 0.0]]), (10, 10), "square", order=1
+            )
+        with pytest.raises(ValueError, match="non-empty"):
+            bst._get_centered_crop_geometry(
+                np.array([[5.0, 0.0]]), (10, 10), "rectangular", order=1
+            )
+
+    def test_leading_singleton_rectangular(self):
+        geometry = bst._get_centered_crop_geometry(
+            np.array([[0.0, 2.0]]), (5, 5), "rectangular", order=1
+        )
+        assert geometry.start_xy == (0, 2)
+        assert geometry.shape_xy == (5, 1)
+        assert geometry.shape_yx == (1, 5)
+
+    def test_singleton_error_messages_describe_output_requirement(self):
+        with pytest.raises(ValueError, match="output x axis"):
+            bst._get_centered_crop_geometry(
+                np.zeros((1, 2)), (1, 5), "rectangular", order=1
+            )
+        with pytest.raises(ValueError, match="side length"):
+            bst._get_centered_crop_geometry(np.zeros((1, 2)), (5, 1), "square", order=1)
 
 
 class TestGetRgbPhaseMagnitudeArray:

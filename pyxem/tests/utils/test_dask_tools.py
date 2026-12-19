@@ -181,6 +181,45 @@ class TestAlignSingleFrame:
         assert not image_shifted.any()
 
 
+class TestAlignSingleFrameCropped:
+    @pytest.mark.parametrize("order", [0, 1, 3])
+    @pytest.mark.parametrize("shifts", [[0, 0], [1.2, -0.7], [-2.0, 1.0]])
+    def test_matches_full_alignment_then_slice(self, shifts, order):
+        image = np.random.default_rng(42).random((9, 11), dtype=np.float32)
+        crop_start_yx = (2, 3)
+        crop_shape_yx = (4, 5)
+        expected = dt._align_single_frame(image, shifts, order=order)[2:6, 3:8]
+        actual = dt._align_single_frame_cropped(
+            image,
+            shifts,
+            crop_start_yx=crop_start_yx,
+            crop_shape_yx=crop_shape_yx,
+            order=order,
+        )
+        np.testing.assert_array_equal(actual, expected)
+        assert actual.shape == crop_shape_yx
+
+    def test_invalid_crop(self):
+        image = np.zeros((5, 6))
+        with pytest.raises(ValueError, match="outside"):
+            dt._align_single_frame_cropped(
+                image,
+                [0, 0],
+                crop_start_yx=(3, 3),
+                crop_shape_yx=(3, 3),
+            )
+
+    def test_output_is_managed_internally(self):
+        with pytest.raises(ValueError, match="managed internally"):
+            dt._align_single_frame_cropped(
+                np.zeros((5, 6)),
+                [0, 0],
+                crop_start_yx=(1, 1),
+                crop_shape_yx=(2, 2),
+                output=np.float32,
+            )
+
+
 class TestRemoveBadPixels:
     def test_simple(self):
         data = np.ones((20, 30)) * 12

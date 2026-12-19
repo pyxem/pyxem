@@ -61,6 +61,7 @@ from pyxem.utils._dask import (
     _get_dask_array,
     _get_signal_dimension_host_chunk_slice,
     _align_single_frame,
+    _align_single_frame_cropped,
 )
 from pyxem.utils._signals import (
     _select_method_from_method_dict,
@@ -68,6 +69,7 @@ from pyxem.utils._signals import (
 )
 import pyxem.utils._pixelated_stem_tools as pst
 import pyxem.utils._dask as dt
+import pyxem.utils._beam_shift_tools as bst
 import pyxem.utils.ransac_ellipse_tools as ret
 from pyxem.utils._deprecated import deprecated, deprecated_argument
 
@@ -1000,6 +1002,7 @@ class Diffraction2D(CommonDiffraction, Signal2D):
         align_kwargs=None,
         inplace=True,
         *args,
+        crop=None,
         **kwargs,
     ):
         """Estimate the direct beam position in each experimentally acquired
@@ -1030,6 +1033,16 @@ class Diffraction2D(CommonDiffraction, Signal2D):
         align_kwargs : dict
             Parameters passed to the alignment function. See scipy.ndimage.shift
             for more information about the parameters.
+        crop : {None, "square", "rectangular"}, optional
+            Crop the aligned patterns to remove edges that depend on padded
+            pixels. ``"rectangular"`` crops each axis independently, while
+            ``"square"`` uses the limiting axis for both pixel dimensions
+            (independent of calibrated axis units). The crop is centered and
+            shared by all navigation positions. Cropping
+            requires ``inplace=False`` and currently supports interpolation
+            orders 0 and 1 with ``mode="constant"``. Rectangular outputs
+            require an x dimension of at least two pixels, and square outputs
+            require a side length of at least two pixels. Default is None.
         *args, **kwargs :
             Additional arguments accepted by
 
@@ -1049,8 +1062,20 @@ class Diffraction2D(CommonDiffraction, Signal2D):
         ...    method="interpolate", sigma=1, upsample_factor=2, kind="nearest")
         >>> s.center_direct_beam(shifts=s_shifts)
 
+        Center and crop to the largest valid square, returning a new signal
+
+        >>> s_cropped = s.center_direct_beam(
+        ...     shifts=s_shifts, crop="square", inplace=False
+        ... )
+
         Notes
         -----
+        Automatic cropping requires the global shift extrema. Lazy shifts are
+        therefore computed once before constructing the lazy alignment graph.
+        If square cropping requires incompatible odd/even dimensions, integer
+        slicing can use margins differing by one pixel; axis calibration is
+        preserved by slicing the fully centered reference axes.
+
         If the signal has an integer dtype, and subpixel=True is used (the default)
         the total intensity in the diffraction images will most likely not be preserved.
         This is due to ``subpixel=True`` utilizing interpolation. To keep the total intensity
@@ -1066,30 +1091,93 @@ class Diffraction2D(CommonDiffraction, Signal2D):
             )
         if align_kwargs is None:
             align_kwargs = {}
+        align_kwargs.setdefault("order", 1 if subpixel else 0)
+
+        if crop is not None:
+            if crop not in ("square", "rectangular"):
+                raise ValueError('crop must be None, "square" or "rectangular"')
+            if inplace:
+                raise ValueError("Cropping requires inplace=False")
+            if align_kwargs.get("mode", "constant") != "constant":
+                raise NotImplementedError(
+                    'Cropping currently requires align_kwargs mode="constant"'
+                )
+            if align_kwargs["order"] not in (0, 1):
+                raise NotImplementedError(
+                    "Cropping is currently supported only for interpolation "
+                    "orders 0 and 1"
+                )
+            if "output" in align_kwargs:
+                raise ValueError("output is managed internally when cropping")
 
         if shifts is None:
             shifts = self.get_direct_beam_position(
                 method=method, lazy_output=lazy_output, subpixel=subpixel, **kwargs
             )
 
-        align_kwargs.setdefault("order", 1 if subpixel else 0)
-        aligned = self.map(
-            _align_single_frame,
-            shifts=shifts,
-            inplace=inplace,
-            lazy_output=lazy_output,
-            **align_kwargs,
-        )
+        if crop is None:
+            aligned = self.map(
+                _align_single_frame,
+                shifts=shifts,
+                inplace=inplace,
+                lazy_output=lazy_output,
+                **align_kwargs,
+            )
+        else:
+            if shifts._lazy:
+                # Compute a copy once so the user's lazy signal is not modified
+                # and beam finding is not repeated by the alignment graph.
+                shifts = shifts.deepcopy()
+                shifts.compute(show_progressbar=False)
+            geometry = bst._get_centered_crop_geometry(
+                shifts.data,
+                self.axes_manager.signal_shape,
+                crop,
+                order=align_kwargs["order"],
+            )
+            aligned = self.map(
+                _align_single_frame_cropped,
+                shifts=shifts,
+                crop_start_yx=geometry.start_yx,
+                crop_shape_yx=geometry.shape_yx,
+                output_signal_size=geometry.shape_yx,
+                output_dtype=self.data.dtype,
+                inplace=False,
+                lazy_output=lazy_output,
+                silence_warnings=True,
+                **align_kwargs,
+            )
 
         s = self if inplace else aligned
-        # Set center of the diffraction pattern to (0, 0)
-        offsets = -np.array(
-            [
-                (axis.high_value - axis.low_value) / 2
-                for axis in s.axes_manager.signal_axes
-            ]
-        )
-        s.axes_manager.signal_axes.set(offset=offsets)
+        if crop is None:
+            # Set center of the diffraction pattern to (0, 0)
+            offsets = -np.array(
+                [
+                    (axis.high_value - axis.low_value) / 2
+                    for axis in s.axes_manager.signal_axes
+                ]
+            )
+            s.axes_manager.signal_axes.set(offset=offsets)
+        else:
+            # Match the axes of a slice of the fully centered reference signal.
+            # This also preserves calibration for the possible one-pixel
+            # asymmetry of a square crop with incompatible axis parity.
+            full_offsets = -np.array(
+                [
+                    (axis.high_value - axis.low_value) / 2
+                    for axis in self.axes_manager.signal_axes
+                ]
+            )
+            for axis, source_axis, start, full_offset in zip(
+                s.axes_manager.signal_axes,
+                self.axes_manager.signal_axes,
+                geometry.start_xy,
+                full_offsets,
+            ):
+                axis.scale = source_axis.scale
+                axis.units = source_axis.units
+                axis.name = source_axis.name
+                axis.offset = full_offset + source_axis.scale * start
 
         if return_shifts and inplace:
             return shifts
