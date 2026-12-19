@@ -62,6 +62,25 @@ branches, (2) develop good code style, (3) write tests for new functions, and (4
 document what the code does. Tips on these points are provided below.
 
 
+AI-assisted contributions
+-------------------------
+
+pyxem welcomes contributions produced with the help of AI assistants. Contributors
+should review, understand, and take responsibility for the changes they submit.
+
+Follow pyxem's `AI policy <https://github.com/pyxem/pyxem/blob/main/AI-POLICY.md>`_.
+Every AI-assisted commit must carry ``Assisted-by: <tool>:<model>`` and must not
+carry an AI ``Co-authored-by:`` trailer. Disable automatic co-author injection,
+install the pre-commit and commit-msg hooks, and declare AI assistance in the
+pull-request template.
+
+For background on reviewer effort and review-efficient contributions, see
+HyperSpy's `Coding with AI assistants
+<https://hyperspy.org/hyperspy-doc/current/dev_guide/coding_with_ai.html>`_. This
+is recommended background, not an additional pyxem policy requirement. See the
+developer guide for detailed instructions.
+
+
 Use git to work in manageable branches
 --------------------------------------
 
@@ -107,19 +126,21 @@ short methods that call the functions and check output values against known
 answers. Good tests should depend on as few other features as possible so that
 when they break we know exactly what caused it.
 
-pyxem uses the `pytest <http://doc.pytest.org/>`_ library for testing, which can
-be installed using conda:
+pyxem uses the `pytest <http://doc.pytest.org/>`_ library for testing. Install the
+test dependencies from the project root:
 
 .. code:: bash
 
-   conda install pyxem
+   pip install --editable '.[tests]'
 
-The tests reside in the ``pyxem.tests`` module and can be run locally from the
-pyxem project folder:
+Most tests reside in ``pyxem/tests``, with data-loader tests in ``pyxem/data/test``.
+Run the full suite from the project root:
 
 .. code:: bash
 
-   pytest pyxem
+   pytest --cov=pyxem --pyargs pyxem
+
+Tests marked as slow are skipped unless you add ``--runslow``.
 
 
 Useful hints on testing:

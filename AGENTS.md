@@ -15,12 +15,12 @@
 
 - pyxem is a HyperSpy extension registered through `setup.py`. Signal implementations live in `pyxem/signals/`; check `pyxem/hyperspy_extension.yaml` (HyperSpy registration) and `pyxem/signals/__init__.py` (public re-exports) when adding or renaming signals.
 - Add notable changes to the root `CHANGELOG.rst` under `Unreleased`; `doc/changelog.rst` only includes that root file.
-- Use Black and NumPy-style docstrings. Keep standard-library, third-party, and pyxem imports in three blank-line-separated blocks. The actual deprecation helpers are `deprecated` and `deprecated_argument` in `pyxem/utils/_deprecated.py`; the `@deprecate` example in `doc/dev_guide/contributing.rst` is stale.
+- Use Black and NumPy-style docstrings. Keep standard-library, third-party, and pyxem imports in three blank-line-separated blocks. The deprecation helpers are `deprecated` and `deprecated_argument` in `pyxem/utils/_deprecated.py`.
 
 ## Install and format
 
-- This is a legacy setuptools project (`setup.py`/`setup.cfg`), with separate, non-cumulative extras. For code and tests, run `python -m pip install -e '.[tests,dev]'`; add `doc` to the extras for documentation. Despite the older contributor guide, `dev` only adds Black and pre-commit—it does not include test or doc dependencies.
-- Format with `black pyxem` or `pre-commit run --all-files`; Black is the only root pre-commit hook.
+- This is a legacy setuptools project (`setup.py`/`setup.cfg`), with separate, non-cumulative extras. For code and tests, run `python -m pip install -e '.[tests,dev]'`; add `doc` to the extras for documentation. The `dev` extra only adds Black and pre-commit—it does not include test or doc dependencies.
+- Format Python with `black pyxem` or `pre-commit run --all-files`; the shared commit-msg hook rejects AI co-author trailers. See `AI-POLICY.md` for attribution requirements.
 - Do not casually relax the `numpy < 2.5` or `zarr < 3` pins in `setup.py`; their comments document compatibility constraints.
 
 ## Tests
@@ -45,3 +45,8 @@
 - Sphinx-Gallery executes most scripts from the top-level `examples/` directory; its `sgskip` patterns opt out. Notebooks are not executed. Do not edit generated `doc/examples/` or `doc/reference/generated/`; change their sources instead.
 - `doc/conf.py` intentionally sets `NUMBA_DISABLE_JIT=1` and defaults the gallery to serial locally to avoid Dask/Numba threading crashes.
 - For releases, follow `RELEASE.rst`; the version lives in `pyxem/release_info.py`. The PyPI workflow triggers on a published GitHub release or manual dispatch, not on a tag push alone.
+
+## AI-assisted contributions
+
+- Follow `AI-POLICY.md`. Every AI-assisted commit carries `Assisted-by: <tool>:<model>` and must not carry an AI `Co-authored-by:` trailer.
+- Disable automatic co-author injection and declare AI assistance in the pull-request template.

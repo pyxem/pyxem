@@ -55,13 +55,13 @@ with the `Miniconda distribution <https://docs.conda.io/en/latest/miniconda.html
    conda create --name pyxem
    conda activate pyxem
 
-Then, install the required dependencies while making the development version available
-globally (in the ``conda`` environment)::
+Then, install the development, test, and documentation dependencies while making the
+development version available globally (in the ``conda`` environment)::
 
-   pip install --editable .[dev]
+   pip install --editable '.[dev,tests,doc]'
 
-This installs all necessary development dependencies, including those for running tests
-and building documentation.
+The ``dev``, ``tests``, and ``doc`` extras are separate and can also be installed
+independently when only a subset is needed.
 
 Code style
 ==========
@@ -122,6 +122,33 @@ You can then make a `pull request
 <https://guides.github.com/activities/forking/#making-a-pull-request>`_ to pyxem's
 ``main`` branch. Good job!
 
+AI-assisted contributions
+=========================
+
+pyxem welcomes contributions produced with the help of AI assistants. We ask
+contributors to review, understand, and take full responsibility for the changes
+they submit; all contributions must meet the same quality bar.
+
+For background on reviewer effort and practices that keep AI-assisted contributions
+reviewable, see HyperSpy's `Coding with AI assistants
+<https://hyperspy.org/hyperspy-doc/current/dev_guide/coding_with_ai.html>`_,
+particularly its discussions of effort asymmetry and review-efficient pull requests.
+These are recommended practices, not additional pyxem policy requirements.
+
+pyxem's `AI policy <https://github.com/pyxem/pyxem/blob/main/AI-POLICY.md>`_
+applies to all AI-assisted contributions. Every AI-assisted commit must carry the
+trailer ``Assisted-by: <tool>:<model>``, naming the tool used directly rather than
+a wrapper. Do not add ``Co-authored-by:`` trailers for AI tools; they are reserved
+for human co-authors. Disable your tool's automatic co-author injection before
+committing.
+
+Install the hooks before your first commit::
+
+   pre-commit install
+
+The commit-msg hook and pull-request CI check screen for prohibited AI co-author
+trailers. Declare AI assistance in the pull-request template, and review and
+understand every submitted line regardless of whether AI tools were used.
 
 
 Deprecations
@@ -132,31 +159,44 @@ are raised whenever possible and feasible for functions/methods/properties/argum
 so that users get a heads-up one (minor) release before something is removed or changes,
 with a possible alternative to be used.
 
-The decorator should be placed right above the object signature to be deprecated::
+Use ``deprecated`` for functions and methods, and ``deprecated_argument`` for
+arguments, imported from ``pyxem.utils._deprecated``. Place the appropriate
+decorator directly above the function or method::
 
-    @deprecate(since=0.8, removal=0.9, alternative="bar")
-    def foo(self, n):
+    from pyxem.utils._deprecated import deprecated, deprecated_argument
+
+    @deprecated(since="0.8", removal="0.9", alternative="bar")
+    def foo(n):
+        """Some docstring."""
         return n + 1
 
-    @property
-    @deprecate(since=0.9, removal=0.10, alternative="another", is_function=True)
-    def this_property(self):
-        return 2
+    @deprecated_argument(
+        name="old", since="0.8", removal="0.9", alternative="new"
+    )
+    def bar(self, **kwargs):
+        return kwargs
+
+These helpers emit ``VisibleDeprecationWarning``; ``deprecated`` also adds
+deprecation information to the docstring.
 
 Running and writing tests
 =========================
 
 All functionality in pyxem is tested via the `pytest <https://docs.pytest.org>`_
-framework. The tests reside in a ``test`` directory within each module. Tests are short
-methods that call functions in pyxem and compare resulting output values with known
-answers. Install necessary dependencies to run the tests::
+framework. Most tests reside in ``pyxem/tests``, with data-loader tests in
+``pyxem/data/test``. Tests are short methods that call functions in pyxem and compare
+resulting output values with known answers. Install the test dependencies::
 
-   pip install --editable .[tests]
+   pip install --editable '.[tests]'
 
+Run the full suite from the project root::
 
-To run the tests::
+   pytest --cov=pyxem --pyargs pyxem
 
-   pytest --cov --pyargs pyxem
+Using ``--pyargs pyxem`` includes both test locations. Tests marked as slow are
+skipped unless you add ``--runslow``. CI runs the full suite with::
+
+   pytest --cov=pyxem --runslow --pyargs pyxem --durations=50 --timeout=360
 
 The ``--cov`` flag makes `coverage.py <https://coverage.readthedocs.io/en/latest/>`_
 print a nice report in the terminal. For an even nicer presentation, you can use
@@ -170,7 +210,10 @@ the coverage in more detail.
 Docstring examples are tested
 `with pytest <https://docs.pytest.org/en/stable/doctest.html>`_ as well::
 
-   pytest --doctest-modules --ignore-glob=pyxem/*/tests
+   pytest --doctest-modules --doctest-continue-on-failure --ignore-glob=pyxem/tests --ignore-glob=pyxem/data pyxem
+
+The root ``pytest.ini`` contains additional module exclusions, and CI marks this
+doctest step as ``continue-on-error``.
 
 
 Building and writing documentation
@@ -179,28 +222,22 @@ Building and writing documentation
 We use `Sphinx <https://www.sphinx-doc.org/en/master/>`_ for documenting functionality.
 Install necessary dependencies to build the documentation::
 
-   pip install --editable .[doc]
+   pip install --editable '.[doc]'
 
-In addition, you will need to download the ``pyxem-demos`` repository and place it in the
-doc/tutorial directory. This is necessary to build the documentation.
-
-The easiest way to download the ``pyxem-demos`` repository is to use the ``make demos``
-command which will clone the repository into the correct location.::
+Full tutorial documentation uses the external ``pyxem-demos`` repository. From the
+project root, clone or update the demos and build the documentation::
 
    cd doc
    make demos
-
-Then build the documentation.
-
    make html
+
+``make demos`` requires network access and clones or pulls ``pyxem-demos`` into
+``doc/tutorials/pyxem-demos``. It is separate from ``make html`` and is not required
+for builds that do not include tutorials.
 
 If the build is successful, the documentation will be available in the
 ``doc/_build/html`` directory. You can open the created ``index.html`` in the browser
 and inspect the documentation in more detail.
-
-.. note::
-   If you have already cloned the ``pyxem-demos`` repository, you can use the
-   ``make demos`` command again to update the repository to the latest version.
 
 The documentation's HTML pages are built in the ``doc/_build/html`` directory from files
 in the `reStructuredText (reST)
@@ -249,36 +286,11 @@ reported to `Codecov <https://app.codecov.io/gh/pyxem/pyxem>`_.
 Making a release
 ================
 
-We use `GitHub Actions <https://github.com/pyxem/pyxem/actions>`_ to automatically
-create a new release. Each time a new tag is pushed to the repository, the CI server
-will:
+Follow `RELEASE.rst <https://github.com/pyxem/pyxem/blob/main/RELEASE.rst>`_ for
+release preparation, tagging, publishing, and post-release steps.
 
-1. Build the documentation.  Each tagged release will be added as a
-   `stable <https://docs.readthedocs.io/en/stable/versions.html>`_ build
-   to `Read the Docs <https://pyxem.readthedocs.io/en/latest/>`_.
-2. Publish a new version of pyxem to `PyPI <https://pypi.org/project/pyxem/>`_.
-3. Create a new `GitHub release <https://github.com/pyxem/pyxem/releases>`_.
-4. Publish a new version of pyxem to `Zenodo <https://zenodo.org/doi/10.5281/zenodo.2649351>`_.
-
-To make a new release, follow these steps:
-
-1. Update the version number in ``release_info.py``.
-2. Update the ``CHANGELOG.rst`` file with the date and new version number and a description of
-   the changes.
-3. Update the list of contributors in both the ``release_info.py`` and ``.zenodo.json``
-   files. __ Make sure that the Zenodo file is valid JSON __.
-4. Commit the changes and push them to the repository.
-5. Create a new tag with the "v" + version number (e.g. "v0.16.0") and make a new release on GitHub.
-6. Wait for the CI server to finish the release process.
-
-Then you can increase the version number in ``release_info.py`` to the next minor version
-and add a dev suffix (e.g. "0.17.dev0").
-
-After the new version documentation is public. You should update the doc/_static/switcher.json
-file with the new version of the documentation. This will ensure that the version switcher in the
-documentation is up to date.
-
-.. note::
-   If any of the steps fail, you can restart the CI server by clicking on the "Re-run
-   jobs" button on the GitHub Actions page. Sometimes the CI server fails because of
-   connection issues to Zenodo or PyPI.
+The version and credits are maintained in ``pyxem/release_info.py`` and
+``.zenodo.json``. Create a tagged GitHub release targeting ``main``; the PyPI
+workflow runs when a release is published or manually dispatched, not from a tag
+push alone. After the documentation is public, update
+``doc/_static/switcher.json`` with the new version.

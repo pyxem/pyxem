@@ -1,0 +1,19 @@
+name: Compliance
+
+on:
+  pull_request:
+  push:
+    branches-ignore: ['dependabot/**', 'pre-commit-ci-update-config']
+
+permissions:
+  contents: read
+
+jobs:
+  # pyxem uses CHANGELOG.rst rather than towncrier and only needs the shared
+  # AI-trailer job; the other shared jobs are disabled.
+  compliance:
+    uses: hyperspy/.github/.github/workflows/compliance.yml@267caabd9579a10d8614d8dcc3cb74f02132b73e
+    with:
+      tooling_ref: 267caabd9579a10d8614d8dcc3cb74f02132b73e
+      check_changelog: false
+      check_agents_policy: false
