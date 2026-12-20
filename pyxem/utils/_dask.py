@@ -30,6 +30,31 @@ def _align_single_frame(image, shifts, **kwargs):
     return temp_image
 
 
+def _align_single_frame_cropped(
+    image, shifts, *, crop_start_yx, crop_shape_yx, **kwargs
+):
+    """Align one frame and return a static crop of the aligned frame.
+
+    The crop is expressed in the coordinate system of the full aligned frame.
+    Slicing is a view; HyperSpy copies it into its preallocated output array.
+    """
+    if "output" in kwargs:
+        raise ValueError("output is managed internally when cropping")
+    y0, x0 = crop_start_yx
+    ny, nx = crop_shape_yx
+    if (
+        y0 < 0
+        or x0 < 0
+        or ny <= 0
+        or nx <= 0
+        or y0 + ny > image.shape[0]
+        or x0 + nx > image.shape[1]
+    ):
+        raise ValueError("The requested crop is outside the input frame")
+    shifted = _align_single_frame(image, shifts, **kwargs)
+    return shifted[y0 : y0 + ny, x0 : x0 + nx]
+
+
 def _get_signal_dimension_chunk_slice_list(chunks):
     """Convenience function for getting the signal chunks as slices
 

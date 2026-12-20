@@ -14,6 +14,7 @@ Added
 - Add type annotations to all public signal classes (``Diffraction2D``, ``BeamShift``, ``PolarDiffraction2D``, ``StrainMap``, ``DisplacementGradientMap``, ``Correlation1D``, ``Correlation2D``, ``ReducedIntensity1D``, ``PairDistributionFunction1D``, ``InSituDiffraction2D``, ``VirtualDarkFieldImage``, ``DiffractionVectors1D``, ``DiffractionVectors2D``, ``Power2D``, ``LabeledDiffractionVectors2D``, ``ElectronDiffraction2D``). (#1114)
 - Add ``pyxem.utils._typing`` module with ``Number``, ``Degrees``, and ``Radians`` type aliases for use in annotations across the codebase. (#1114)
 - Add ``show_slice_on_plot`` argument to :meth:`pyxem.signals.Diffraction2D.get_direct_beam_position`. (#1148)
+- Add ``crop="square"`` and ``crop="rectangular"`` options to :meth:`pyxem.signals.Diffraction2D.center_direct_beam` to remove alignment edges that depend on padded pixels. Cropping supports interpolation orders 0 and 1 with constant filling and requires ``inplace=False``.
 - Add ``spacing`` and ``spot_radius`` argument to :func:`pyxem.data.tilt_boundary_data` and add docstring. (#1148)
 - Add :meth:`pyxem.signals.BeamShift.plot_on_signal` function to visualise beam position on signal plot. (#1148)
 - Add ``subpixel`` precision for ``"blur"`` method in :meth:`pyxem.signals.Diffraction2D.get_direct_beam_position`. (#1148)
@@ -27,9 +28,11 @@ Changed
 - Refactor :meth:`~pyxem.signals.Diffraction2D.center_direct_beam` and :meth:`~pyxem.signals.Diffraction2D.shift_diffraction` to use consistent signature and avoid code duplication and  (#1144)
 - Speed up documentation build by caching the gallery of examples and enable parallel build. (#1152)
 - Set axes offset after centering in :meth:`pyxem.signals.Diffraction2D.center_direct_beam`. (#1148)
+- Document HyperSpy relative slicing bounds, such as ``("rel0.2", "rel0.8", "rel0.2", "rel0.8")``, in the ``signal_slice`` argument of :meth:`pyxem.signals.Diffraction2D.get_direct_beam_position`, using the same semantics as ``s.isig["rel0.2":"rel0.8"]``.
 
 Fixed
 -----
+- Fix ``center_of_mass`` mask offsets in :meth:`pyxem.signals.Diffraction2D.get_direct_beam_position` when ``signal_slice`` uses relative or calibrated-axis bounds by converting the bounds to pixel indices before cropping.
 - Fix :meth:`~pyxem.signals.tensor_field.DisplacementGradientMap.get_strain_maps` when the reciprocal-space stretch has shear. The in-plane block is inverted before the real-space strain components are read, instead of taking an element-wise reciprocal of the diagonal and copying the reciprocal shear. See issue #1192.
 - Fix :func:`~pyxem.utils.ransac_ellipse_tools.determine_ellipse` packing ellipse parameters into a single ``params`` array when ``return_params=True``, so the return signature matches ``(center, affine, params, pos[, inlier])`` as expected by callers. (#1185)
 - Add explicit support for python 3.12 and 3.13 and update test matrix. (#1147)

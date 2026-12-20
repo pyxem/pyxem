@@ -26,6 +26,7 @@ from skimage.draw import circle_perimeter_aa
 import scipy
 
 from pyxem.signals import (
+    BeamShift,
     Diffraction1D,
     Diffraction2D,
     LazyDiffraction2D,
@@ -632,6 +633,56 @@ class TestGetDirectBeamPosition:
         )
         assert s.axes_manager.navigation_shape == s_shift.axes_manager.navigation_shape
 
+    @pytest.mark.parametrize(
+        "method,kwargs",
+        [
+            ("cross_correlate", {"radius_start": 0, "radius_finish": 2}),
+            ("blur", {"sigma": 1, "subpixel": False}),
+            (
+                "interpolate",
+                {"sigma": 1, "upsample_factor": 2, "kind": "nearest"},
+            ),
+            ("center_of_mass", {"mask": (10, 13, 10)}),
+        ],
+    )
+    def test_rel_signal_slice_matches_integer_slice(self, method, kwargs):
+        expected = self.s.get_direct_beam_position(
+            method=method, signal_slice=(2, 17, 2, 22), **kwargs
+        )
+        result = self.s.get_direct_beam_position(
+            method=method,
+            signal_slice=("rel0.1", "rel0.9", "rel0.1", "rel0.9"),
+            **kwargs,
+        )
+        np.testing.assert_allclose(result.data, expected.data)
+
+    def test_rel_signal_slice_preserves_hyperspy_endpoint_semantics(self):
+        # HyperSpy maps rel1.0 to the final pixel index. Since the upper bound
+        # is exclusive, this is equivalent to slicing with stop=size - 1.
+        expected = self.s.get_direct_beam_position(
+            method="center_of_mass", signal_slice=(0, 19, 0, 25)
+        )
+        result = self.s.get_direct_beam_position(
+            method="center_of_mass",
+            signal_slice=("rel0.0", "rel1.0", "rel0.0", "rel1.0"),
+        )
+        np.testing.assert_allclose(result.data, expected.data)
+
+    @pytest.mark.parametrize(
+        "signal_slice",
+        [
+            ("rel", "rel0.9", "rel0.1", "rel0.9"),
+            ("rel-0.1", "rel0.9", "rel0.1", "rel0.9"),
+            ("rel0.1", "rel1.1", "rel0.1", "rel0.9"),
+            ("invalid", "rel0.9", "rel0.1", "rel0.9"),
+        ],
+    )
+    def test_invalid_rel_signal_slice(self, signal_slice):
+        with pytest.raises(ValueError):
+            self.s.get_direct_beam_position(
+                method="center_of_mass", signal_slice=signal_slice
+            )
+
     @pytest.mark.parametrize("lazy", [True, False])
     def test_prefilter(self, lazy):
         if lazy:
@@ -701,7 +752,10 @@ class TestGetDirectBeamPosition:
         s_shift.compute()
         assert s_shift.data.shape == shift_data_shape
 
-    @pytest.mark.parametrize("signal_slice", [(5, 8, 5, 8), None])
+    @pytest.mark.parametrize(
+        "signal_slice",
+        [(5, 8, 5, 8), None, ("rel0.0", "rel1.0", "rel0.0", "rel1.0")],
+    )
     def test_show_slice_on_plot(self, signal_slice):
         s = self.s
         s.plot()
@@ -1316,6 +1370,245 @@ class TestCenterDirectBeam:
         s = self.s
         with pytest.raises(ValueError):
             s.center_direct_beam()
+
+
+class TestCenterDirectBeamCrop:
+    def setup_method(self):
+        self.data = np.random.default_rng(42).random((2, 3, 10, 12), dtype=np.float32)
+        self.shifts_data = np.array(
+            [
+                [[0.0, 0.0], [1.0, -1.0], [-1.0, 0.5]],
+                [[0.5, 0.0], [-0.5, 1.0], [0.0, -1.0]],
+            ],
+            dtype=np.float32,
+        )
+        self.s = Diffraction2D(self.data.copy())
+        self.shifts = BeamShift(self.shifts_data.copy())
+        for axis, scale, offset, units, name in zip(
+            self.s.axes_manager.signal_axes,
+            (3, 4),
+            (30, 50),
+            ("x_units", "y_units"),
+            ("x_name", "y_name"),
+        ):
+            axis.scale = scale
+            axis.offset = offset
+            axis.units = units
+            axis.name = name
+
+    def _get_signal_and_shifts(self, lazy):
+        s = self.s.deepcopy()
+        shifts = self.shifts.deepcopy()
+        if lazy:
+            s = s.as_lazy()
+            shifts = shifts.as_lazy()
+        return s, shifts
+
+    @staticmethod
+    def _get_data(s):
+        return s.data.compute() if s._lazy else s.data
+
+    @pytest.mark.parametrize("lazy", [False, True])
+    @pytest.mark.parametrize("order", [0, 1])
+    @pytest.mark.parametrize(
+        "crop,start_xy,shape_xy",
+        [
+            ("rectangular", (1, 1), (10, 8)),
+            ("square", (2, 1), (8, 8)),
+        ],
+    )
+    def test_matches_full_centering_reference(
+        self, lazy, order, crop, start_xy, shape_xy
+    ):
+        s, shifts = self._get_signal_and_shifts(lazy)
+        reference = s.center_direct_beam(
+            shifts=shifts.deepcopy(),
+            inplace=False,
+            lazy_output=lazy,
+            align_kwargs={"order": order},
+        )
+        reference_data = self._get_data(reference)
+
+        aligned = s.center_direct_beam(
+            shifts=shifts,
+            crop=crop,
+            inplace=False,
+            lazy_output=lazy,
+            align_kwargs={"order": order},
+        )
+
+        assert aligned._lazy is lazy
+        assert aligned.axes_manager.signal_shape == shape_xy
+        assert shifts._lazy is lazy
+        y0, x0 = start_xy[1], start_xy[0]
+        ny, nx = shape_xy[1], shape_xy[0]
+        expected = reference_data[..., y0 : y0 + ny, x0 : x0 + nx]
+        np.testing.assert_allclose(self._get_data(aligned), expected)
+        np.testing.assert_array_equal(self._get_data(s), self.data)
+
+        for axis_index, (axis, reference_axis) in enumerate(
+            zip(aligned.axes_manager.signal_axes, reference.axes_manager.signal_axes)
+        ):
+            start = start_xy[axis_index]
+            stop = start + shape_xy[axis_index]
+            np.testing.assert_allclose(axis.axis, reference_axis.axis[start:stop])
+            source_axis = self.s.axes_manager.signal_axes[axis_index]
+            assert axis.scale == source_axis.scale
+            assert axis.units == source_axis.units
+            assert axis.name == source_axis.name
+
+    @pytest.mark.parametrize("order", [0, 1])
+    @pytest.mark.parametrize("crop", ["rectangular", "square"])
+    def test_no_retained_pixel_depends_on_padding(self, order, crop):
+        s, shifts = self._get_signal_and_shifts(lazy=False)
+        s.data[:] = 1
+        aligned = s.center_direct_beam(
+            shifts=shifts,
+            crop=crop,
+            inplace=False,
+            align_kwargs={"order": order},
+        )
+        np.testing.assert_allclose(aligned.data, 1, rtol=0, atol=1e-6)
+
+    def test_square_with_different_axis_parity(self):
+        data = np.random.default_rng(1).random((1, 9, 12), dtype=np.float32)
+        s = Diffraction2D(data)
+        s.axes_manager.signal_axes[0].scale = 2
+        s.axes_manager.signal_axes[1].scale = 3
+        shifts = BeamShift(np.zeros((1, 2), dtype=np.float32))
+        reference = s.center_direct_beam(
+            shifts=shifts, inplace=False, align_kwargs={"order": 0}
+        )
+        aligned = s.center_direct_beam(
+            shifts=shifts,
+            crop="square",
+            inplace=False,
+            align_kwargs={"order": 0},
+        )
+
+        assert aligned.axes_manager.signal_shape == (9, 9)
+        np.testing.assert_array_equal(aligned.data, reference.data[..., 0:9, 1:10])
+        np.testing.assert_allclose(
+            aligned.axes_manager.signal_axes[0].axis,
+            reference.axes_manager.signal_axes[0].axis[1:10],
+        )
+        np.testing.assert_allclose(
+            aligned.axes_manager.signal_axes[1].axis,
+            reference.axes_manager.signal_axes[1].axis[0:9],
+        )
+
+    def test_return_shifts_and_do_not_modify_lazy_input(self):
+        s, shifts = self._get_signal_and_shifts(lazy=True)
+        returned_shifts, aligned = s.center_direct_beam(
+            shifts=shifts,
+            crop="rectangular",
+            return_shifts=True,
+            inplace=False,
+            lazy_output=True,
+            align_kwargs={"order": 0},
+        )
+        assert returned_shifts._lazy is False
+        assert shifts._lazy is True
+        assert aligned._lazy is True
+        np.testing.assert_array_equal(returned_shifts.data, self.shifts_data)
+
+    def test_method_with_lazy_signal(self):
+        data = np.zeros((2, 2, 10, 12), dtype=np.float32)
+        positions = [(5, 6), (4, 5), (6, 7), (5, 6)]
+        for index, (y, x) in enumerate(positions):
+            data[index // 2, index % 2, y, x] = 1
+        s = Diffraction2D(data).as_lazy()
+        aligned = s.center_direct_beam(
+            method="center_of_mass",
+            crop="rectangular",
+            inplace=False,
+            lazy_output=True,
+        )
+        result = aligned.data.compute()
+        assert aligned._lazy is True
+        assert result.shape == (2, 2, 8, 10)
+        np.testing.assert_allclose(result[..., 4, 5], 1)
+        np.testing.assert_allclose(result.sum(axis=(-2, -1)), 1)
+
+    @pytest.mark.parametrize("lazy", [False, True])
+    @pytest.mark.parametrize("order", [0, 1])
+    @pytest.mark.parametrize("crop", ["rectangular", "square"])
+    def test_singleton_output_rejected(self, lazy, order, crop):
+        s = Diffraction2D(np.zeros((5, 5), dtype=np.float32))
+        shifts = BeamShift(np.array([2.0, 0.0], dtype=np.float32))
+        if lazy:
+            s = s.as_lazy()
+            shifts = shifts.as_lazy()
+
+        with pytest.raises(ValueError, match="at least two pixels"):
+            s.center_direct_beam(
+                shifts=shifts,
+                crop=crop,
+                inplace=False,
+                lazy_output=lazy,
+                align_kwargs={"order": order},
+            )
+        assert shifts._lazy is lazy
+
+    @pytest.mark.parametrize("lazy", [False, True])
+    @pytest.mark.parametrize("order", [0, 1])
+    def test_leading_singleton_rectangular_output(self, lazy, order):
+        s = Diffraction2D(np.zeros((5, 5), dtype=np.float32))
+        shifts = BeamShift(np.array([0.0, 2.0], dtype=np.float32))
+        if lazy:
+            s = s.as_lazy()
+            shifts = shifts.as_lazy()
+
+        aligned = s.center_direct_beam(
+            shifts=shifts,
+            crop="rectangular",
+            inplace=False,
+            lazy_output=lazy,
+            align_kwargs={"order": order},
+        )
+        assert aligned._lazy is lazy
+        if lazy:
+            aligned.compute()
+
+        assert aligned.data.shape == (1, 5)
+        assert aligned.axes_manager.signal_shape == (5, 1)
+        assert aligned.isig[0].data.size == 1
+        assert shifts._lazy is lazy
+
+    def test_crop_requires_out_of_place(self):
+        with pytest.raises(ValueError, match="inplace=False"):
+            self.s.center_direct_beam(shifts=self.shifts, crop="square")
+
+    def test_invalid_crop(self):
+        with pytest.raises(ValueError, match="crop must be None"):
+            self.s.center_direct_beam(shifts=self.shifts, crop="circle", inplace=False)
+
+    def test_unsupported_mode(self):
+        with pytest.raises(NotImplementedError, match="constant"):
+            self.s.center_direct_beam(
+                shifts=self.shifts,
+                crop="square",
+                inplace=False,
+                align_kwargs={"mode": "wrap"},
+            )
+
+    def test_unsupported_order(self):
+        with pytest.raises(NotImplementedError, match="orders 0 and 1"):
+            self.s.center_direct_beam(
+                shifts=self.shifts,
+                crop="square",
+                inplace=False,
+                align_kwargs={"order": 3},
+            )
+
+    def test_output_is_managed_internally(self):
+        with pytest.raises(ValueError, match="managed internally"):
+            self.s.center_direct_beam(
+                shifts=self.shifts,
+                crop="square",
+                inplace=False,
+                align_kwargs={"output": np.float32},
+            )
 
 
 class TestFindVectors:

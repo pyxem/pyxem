@@ -1,9 +1,138 @@
 import copy
 import math
+from dataclasses import dataclass
+from typing import Sequence
+
 import numpy as np
 import scipy.optimize as opt
 from matplotlib.colors import hsv_to_rgb
 from hyperspy.signals import Signal2D
+
+
+@dataclass(frozen=True)
+class _CropGeometry:
+    """Crop of a fully aligned frame, in NumPy ``(y, x)`` order."""
+
+    start_yx: tuple[int, int]
+    shape_yx: tuple[int, int]
+
+    @property
+    def stop_yx(self) -> tuple[int, int]:
+        return (
+            self.start_yx[0] + self.shape_yx[0],
+            self.start_yx[1] + self.shape_yx[1],
+        )
+
+    @property
+    def start_xy(self) -> tuple[int, int]:
+        return self.start_yx[::-1]
+
+    @property
+    def shape_xy(self) -> tuple[int, int]:
+        return self.shape_yx[::-1]
+
+
+def _get_centered_crop_margin(shifts: np.ndarray, size: int) -> int:
+    """Return the symmetric margin required for order 0 or 1 shifting.
+
+    With constant filling, an output pixel is independent of padding when its
+    input coordinate is between 0 and ``size - 1``. The output coordinate is
+    ``index - shift``, so the positive and negative shift extrema determine
+    the valid limits at the low and high edges, respectively.
+    """
+    min_shift = float(np.min(shifts))
+    max_shift = float(np.max(shifts))
+    low = max(0, int(np.ceil(max_shift)))
+    high = min(size, int(np.floor(size + min_shift)))
+    return max(0, low, size - high)
+
+
+def _get_centered_crop_geometry(
+    shifts_xy: np.ndarray,
+    signal_shape_xy: Sequence[int],
+    crop: str,
+    order: int,
+) -> _CropGeometry:
+    """Calculate a centered crop valid for every supplied beam shift.
+
+    Parameters
+    ----------
+    shifts_xy : numpy.ndarray
+        Array with a final dimension of size 2 containing ``(x, y)`` shifts.
+    signal_shape_xy : tuple of int
+        Input signal shape in HyperSpy ``(x, y)`` order.
+    crop : {"square", "rectangular"}
+        Whether to use the limiting axis for both dimensions or crop each
+        dimension independently.
+    order : {0, 1}
+        Interpolation order passed to :func:`scipy.ndimage.shift`.
+
+    Notes
+    -----
+    A square crop can require margins differing by one pixel when the input
+    axis dimensions have different parity. The crop remains within the valid
+    centered rectangle and axis calibration can be sliced without approximation.
+    Rectangular outputs with an x dimension smaller than two pixels and square
+    outputs with a side smaller than two pixels are rejected because HyperSpy's
+    blockwise map can squeeze a trailing singleton signal dimension.
+    """
+    if crop not in ("square", "rectangular"):
+        raise ValueError('crop must be either "square" or "rectangular"')
+    if order not in (0, 1):
+        raise NotImplementedError(
+            "Cropping is currently supported only for interpolation orders 0 and 1."
+        )
+    if len(signal_shape_xy) != 2:
+        raise ValueError("signal_shape_xy must contain two dimensions")
+
+    signal_shape_xy = tuple(int(size) for size in signal_shape_xy)
+    if any(size <= 0 for size in signal_shape_xy):
+        raise ValueError("Signal dimensions must be positive")
+
+    try:
+        shifts_xy = np.asarray(shifts_xy, dtype=float)
+    except (TypeError, ValueError) as error:
+        raise ValueError("Shifts must be a numeric array") from error
+    if shifts_xy.ndim == 0 or shifts_xy.shape[-1] != 2:
+        raise ValueError("The final shifts dimension must have size 2")
+    if shifts_xy.size == 0:
+        raise ValueError("At least one beam shift is required")
+    if not np.isfinite(shifts_xy).all():
+        raise ValueError("Beam shifts must contain only finite values")
+
+    margins_xy = tuple(
+        _get_centered_crop_margin(shifts_xy[..., axis].ravel(), size)
+        for axis, size in enumerate(signal_shape_xy)
+    )
+    rectangular_shape_xy = tuple(
+        size - 2 * margin for size, margin in zip(signal_shape_xy, margins_xy)
+    )
+    if any(size <= 0 for size in rectangular_shape_xy):
+        raise ValueError(
+            "The beam shifts are too large to leave a non-empty centered crop"
+        )
+
+    if crop == "rectangular":
+        if rectangular_shape_xy[0] < 2:
+            raise ValueError(
+                "Rectangular cropping requires at least two pixels along "
+                "the output x axis"
+            )
+        start_xy = margins_xy
+        shape_xy = rectangular_shape_xy
+    else:
+        side = min(rectangular_shape_xy)
+        if side < 2:
+            raise ValueError(
+                "Square cropping requires an output side length of at least "
+                "two pixels"
+            )
+        # Floor division puts the unavoidable extra pixel on the high edge
+        # when the input and output dimensions have different parity.
+        start_xy = tuple((size - side) // 2 for size in signal_shape_xy)
+        shape_xy = (side, side)
+
+    return _CropGeometry(start_yx=start_xy[::-1], shape_yx=shape_xy[::-1])
 
 
 def _make_bivariate_histogram(
