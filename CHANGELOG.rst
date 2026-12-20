@@ -18,9 +18,11 @@ Added
 - Add :meth:`pyxem.signals.BeamShift.plot_on_signal` function to visualise beam position on signal plot. (#1148)
 - Add ``subpixel`` precision for ``"blur"`` method in :meth:`pyxem.signals.Diffraction2D.get_direct_beam_position`. (#1148)
 - Add Gaussian prefiltering in navigation space in :meth:`pyxem.signals.Diffraction2D.get_direct_beam_position`. (#1148)
+- Add explicit support for Python 3.14 and update the CI test matrix.
 
 Changed
 -------
+- Drop support for Python 3.9 and 3.10, requiring Python 3.11 or newer, and raise minimum dependency versions where needed for Python 3.11 compatibility.
 - Replace shapely-based pixel overlap calculation in azimuthal integration with a numba-parallelized Sutherland-Hodgman clipper, giving a ~400-500× speedup. (#1185)
 - Remove ``shapely`` as an install dependency. (#1185)
 - Drop support for python 3.8. (#1147)

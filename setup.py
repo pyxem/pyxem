@@ -70,11 +70,10 @@ setup(
     ],
     classifiers=[
         "Programming Language :: Python :: 3",
-        "Programming Language :: Python :: 3.9",
-        "Programming Language :: Python :: 3.10",
         "Programming Language :: Python :: 3.11",
         "Programming Language :: Python :: 3.12",
         "Programming Language :: Python :: 3.13",
+        "Programming Language :: Python :: 3.14",
         "Development Status :: 4 - Beta",
         "Intended Audience :: Science/Research",
         "License :: OSI Approved :: GNU General Public License v3 (GPLv3)",
@@ -93,18 +92,18 @@ setup(
         "lmfit          >= 1.0.0",  # support for recent version of numpy
         "matplotlib     >= 3.7.5",
         "numba",
-        "numpy          >= 1.23.0, < 2.5",  # numpy.typing; <2.5 until scikit-image 0.27 (scikit-image#8235)
+        "numpy          >= 1.23.2, < 2.5",  # numpy.typing; Python 3.11 support; <2.5 until scikit-image 0.27 (scikit-image#8235)
         "orix           >= 0.12.1",
         "pooch",
         "psutil",
-        "scikit-image   >= 0.19.0, !=0.21.0",  # regression in ellipse fitting"
-        "scikit-learn   >= 1.0",
+        "scikit-image   >= 0.20.0, !=0.21.0",  # Python 3.11 support; regression in ellipse fitting"
+        "scikit-learn   >= 1.1.3",  # Python 3.11 support
         "tqdm",
         "traits",
         "transforms3d",
         "zarr            < 3.0.0",  # for fast saving/loading (>=3.0.0 is not compatible)
     ],
-    python_requires=">=3.9",
+    python_requires=">=3.11",
     package_data={
         "": ["LICENSE", "README.rst"],
         "pyxem": ["*.py", "hyperspy_extension.yaml"],
