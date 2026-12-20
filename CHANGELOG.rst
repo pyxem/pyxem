@@ -11,6 +11,8 @@ Unreleased
 ==========
 Added
 -----
+- Add hierarchical ``AGENTS.md`` guidance for the package, documentation, and examples.
+- Add a welcoming AI-assisted contribution policy with attribution, compliance checks, and review-efficiency guidance.
 - Add type annotations to all public signal classes (``Diffraction2D``, ``BeamShift``, ``PolarDiffraction2D``, ``StrainMap``, ``DisplacementGradientMap``, ``Correlation1D``, ``Correlation2D``, ``ReducedIntensity1D``, ``PairDistributionFunction1D``, ``InSituDiffraction2D``, ``VirtualDarkFieldImage``, ``DiffractionVectors1D``, ``DiffractionVectors2D``, ``Power2D``, ``LabeledDiffractionVectors2D``, ``ElectronDiffraction2D``). (#1114)
 - Add ``pyxem.utils._typing`` module with ``Number``, ``Degrees``, and ``Radians`` type aliases for use in annotations across the codebase. (#1114)
 - Add ``show_slice_on_plot`` argument to :meth:`pyxem.signals.Diffraction2D.get_direct_beam_position`. (#1148)
@@ -30,6 +32,7 @@ Changed
 
 Fixed
 -----
+- Correct outdated setup, testing, deprecation, documentation, and release instructions in the contributor guide.
 - Fix :meth:`~pyxem.signals.tensor_field.DisplacementGradientMap.get_strain_maps` when the reciprocal-space stretch has shear. The in-plane block is inverted before the real-space strain components are read, instead of taking an element-wise reciprocal of the diagonal and copying the reciprocal shear. See issue #1192.
 - Fix :func:`~pyxem.utils.ransac_ellipse_tools.determine_ellipse` packing ellipse parameters into a single ``params`` array when ``return_params=True``, so the return signature matches ``(center, affine, params, pos[, inlier])`` as expected by callers. (#1185)
 - Add explicit support for python 3.12 and 3.13 and update test matrix. (#1147)
