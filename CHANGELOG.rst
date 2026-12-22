@@ -18,6 +18,7 @@ Added
 - Add :meth:`pyxem.signals.BeamShift.plot_on_signal` function to visualise beam position on signal plot. (#1148)
 - Add ``subpixel`` precision for ``"blur"`` method in :meth:`pyxem.signals.Diffraction2D.get_direct_beam_position`. (#1148)
 - Add Gaussian prefiltering in navigation space in :meth:`pyxem.signals.Diffraction2D.get_direct_beam_position`. (#1148)
+- Add ``pixels`` argument to :meth:`pyxem.signals.ElectronDiffraction2D.set_diffraction_calibration` for specifying the direct-beam center in pixel coordinates. The default preserves the previous runtime interpretation of ``center`` as calibrated units. (#1202)
 
 Changed
 -------

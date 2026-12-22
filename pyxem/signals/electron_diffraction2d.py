@@ -159,34 +159,34 @@ class ElectronDiffraction2D(Diffraction2D):
             )
 
     def set_diffraction_calibration(
-        self, calibration: float,
+        self,
+        calibration: float,
         center: Optional[Sequence[float]] = None,
-        pixels: bool=False)
+        pixels: bool = False,
     ):
         """Set diffraction pattern pixel size in reciprocal Angstroms and origin
-        location.
+        location. The direct beam is placed at coordinate zero.
 
         Parameters
         ----------
         calibration : float
             Diffraction pattern calibration in reciprocal Angstroms per pixel.
-        center : tuple
-            Position of the direct beam center, in calibrated units. If None the
-            center of the data array is assumed to be the center of the pattern.
-        pixels : bool
-            If True, the provided center is in pixel coordinates. Default is False
-            which means the provided center is in calibrated coordinates.
+        center : sequence of float
+            Position of the direct beam center as ``(x, y)``. If None, half the
+            signal shape in pixel coordinates is used, which can give a half-pixel
+            position for odd-sized axes.
+        pixels : bool, default False
+            If True, interpret ``center`` as ``(x, y)`` pixel coordinates and
+            convert them to calibrated units using ``calibration``. If False,
+            ``center`` is in calibrated units. Has no effect when ``center`` is
+            None.
         """
-        if center is None:  # Use center of the pattern array
+        if center is None:
             center = np.array(self.axes_manager.signal_shape) / 2 * calibration
-        elif center is not None and pixels:
-            center = (
-                np.array(center) * calibration
-            )  # Use provided center in pixel coordinates
         else:
-            center = np.array(
-                center
-            )  # Use the provided center in calibrated coordinates
+            center = np.asarray(center)
+            if pixels:
+                center = center * calibration
 
         dx = self.axes_manager.signal_axes[0]
         dy = self.axes_manager.signal_axes[1]
