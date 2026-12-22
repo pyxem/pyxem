@@ -138,35 +138,56 @@ class TestSimpleHyperspy:
         assert isinstance(diffraction_pattern, ElectronDiffraction2D)
 
     @pytest.mark.parametrize(
-        "calibration, center",
+        "center, pixels",
         [
-            (
-                1,
-                (4, 4),
-            ),
-            (0.017, (3, 3)),
-            (
-                0.5,
-                None,
-            ),
+            ((5, 3), True),
+            ((2.5, 1.5), False),
+            ((2.5, 1.5), None),  # Omit pixels to test the default.
         ],
     )
-    def test_set_diffraction_calibration(
-        self, diffraction_pattern, calibration, center
-    ):
-        calibrated_center = (
-            calibration * np.array(center) if center is not None else center
-        )
+    def test_set_diffraction_calibration(self, center, pixels):
+        calibration = 0.5
+        data = np.arange(48).reshape(6, 8)
+        diffraction_pattern = ElectronDiffraction2D(data)
+        kwargs = {} if pixels is None else {"pixels": pixels}
+
         diffraction_pattern.set_diffraction_calibration(
-            calibration, center=calibrated_center
+            calibration, center=center, **kwargs
         )
+
         dx, dy = diffraction_pattern.axes_manager.signal_axes
+        expected_center = np.array([5.0, 3.0])
         assert dx.scale == calibration and dy.scale == calibration
-        if center is not None:
-            assert np.all(
-                diffraction_pattern.isig[0.0, 0.0].data
-                == diffraction_pattern.isig[center[0], center[1]].data
-            )
+        np.testing.assert_allclose(
+            [dx.offset, dy.offset], -expected_center * calibration
+        )
+        np.testing.assert_allclose(
+            dx.axis, (np.arange(data.shape[1]) - expected_center[0]) * calibration
+        )
+        np.testing.assert_allclose(
+            dy.axis, (np.arange(data.shape[0]) - expected_center[1]) * calibration
+        )
+        np.testing.assert_allclose(diffraction_pattern.isig[0.0, 0.0].data, data[3, 5])
+
+    @pytest.mark.parametrize("shape", [(8, 8), (5, 7), (6, 8)])
+    def test_set_diffraction_calibration_default_center(self, shape):
+        calibration = 0.5
+        diffraction_pattern = ElectronDiffraction2D(np.zeros(shape))
+
+        diffraction_pattern.set_diffraction_calibration(calibration)
+
+        dx, dy = diffraction_pattern.axes_manager.signal_axes
+        # Signal axes are ordered as (x, y), while data shapes are (y, x).
+        expected_center = np.array([shape[1], shape[0]]) / 2
+        np.testing.assert_allclose(
+            [dx.offset, dy.offset], -expected_center * calibration
+        )
+        np.testing.assert_allclose(
+            dx.axis, (np.arange(shape[1]) - expected_center[0]) * calibration
+        )
+        np.testing.assert_allclose(
+            dy.axis, (np.arange(shape[0]) - expected_center[1]) * calibration
+        )
 
 
 class TestGainNormalisation:

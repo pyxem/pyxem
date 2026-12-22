@@ -159,21 +159,34 @@ class ElectronDiffraction2D(Diffraction2D):
             )
 
     def set_diffraction_calibration(
-        self, calibration: float, center: Optional[Sequence[float]] = None
+        self,
+        calibration: float,
+        center: Optional[Sequence[float]] = None,
+        pixels: bool = False,
     ):
         """Set diffraction pattern pixel size in reciprocal Angstroms and origin
-        location.
+        location. The direct beam is placed at coordinate zero.
 
         Parameters
         ----------
         calibration : float
             Diffraction pattern calibration in reciprocal Angstroms per pixel.
-        center : tuple
-            Position of the direct beam center, in pixels. If None the center of
-            the data array is assumed to be the center of the pattern.
+        center : sequence of float
+            Position of the direct beam center as ``(x, y)``. If None, half the
+            signal shape in pixel coordinates is used, which can give a half-pixel
+            position for odd-sized axes.
+        pixels : bool, default False
+            If True, interpret ``center`` as ``(x, y)`` pixel coordinates and
+            convert them to calibrated units using ``calibration``. If False,
+            ``center`` is in calibrated units. Has no effect when ``center`` is
+            None.
         """
         if center is None:
             center = np.array(self.axes_manager.signal_shape) / 2 * calibration
+        else:
+            center = np.asarray(center)
+            if pixels:
+                center = center * calibration
 
         dx = self.axes_manager.signal_axes[0]
         dy = self.axes_manager.signal_axes[1]
